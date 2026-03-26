@@ -481,12 +481,12 @@ function initFlappySDR(canvasId) {
   const W = canvas.width;
   const H = canvas.height;
 
-  const GRAVITY = 0.45;
-  const FLAP_POWER = -8;
-  const PIPE_SPEED = 2.5;
-  const PIPE_GAP = 110;
+  const GRAVITY = 0.3;
+  const FLAP_POWER = -6;
+  const PIPE_SPEED = 1.6;
+  const PIPE_GAP = 130;
   const PIPE_WIDTH = 52;
-  const PIPE_INTERVAL = 160; // frames between pipes
+  const PIPE_INTERVAL = 210; // frames between pipes
 
   const scoreEl = document.getElementById('flappy-score');
   const startBtn = document.getElementById('flappy-start');
