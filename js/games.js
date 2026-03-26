@@ -470,9 +470,252 @@ function initCookieClicker(containerId) {
   render();
 }
 
+// =============================
+// GAME 4: FLAPPY SDR
+// =============================
+function initFlappySDR(canvasId) {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+
+  const W = canvas.width;
+  const H = canvas.height;
+
+  const GRAVITY = 0.45;
+  const FLAP_POWER = -8;
+  const PIPE_SPEED = 2.5;
+  const PIPE_GAP = 110;
+  const PIPE_WIDTH = 52;
+  const PIPE_INTERVAL = 160; // frames between pipes
+
+  const scoreEl = document.getElementById('flappy-score');
+  const startBtn = document.getElementById('flappy-start');
+
+  const rejections = [
+    'Not now',
+    'Wrong time',
+    'No budget',
+    'Try Q3',
+    'Too busy',
+    'No thanks',
+    'Not interested',
+    'Call back',
+    'We\'re good',
+    'Unsubscribe',
+  ];
+
+  let bird, pipes, score, frame, running, animId;
+
+  function reset() {
+    bird = { x: 80, y: H / 2, vy: 0, size: 22 };
+    pipes = [];
+    score = 0;
+    frame = 0;
+    running = false;
+  }
+  reset();
+
+  function flap() {
+    if (!running) return;
+    bird.vy = FLAP_POWER;
+  }
+
+  function spawnPipe() {
+    const minTop = 40;
+    const maxTop = H - PIPE_GAP - 40;
+    const topH = minTop + Math.random() * (maxTop - minTop);
+    const label = rejections[Math.floor(Math.random() * rejections.length)];
+    pipes.push({ x: W, topH, label, scored: false });
+  }
+
+  function drawBird() {
+    ctx.save();
+    ctx.translate(bird.x, bird.y);
+    // Tilt based on velocity
+    const tilt = Math.min(Math.max(bird.vy * 3, -30), 70);
+    ctx.rotate((tilt * Math.PI) / 180);
+
+    // Body
+    ctx.font = `${bird.size + 2}px Arial`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('🤵', 0, 0);
+    ctx.restore();
+  }
+
+  function drawPipe(pipe) {
+    // Neon pink pipes styled as rejection email envelopes
+    const gradient = ctx.createLinearGradient(pipe.x, 0, pipe.x + PIPE_WIDTH, 0);
+    gradient.addColorStop(0, '#cc0055');
+    gradient.addColorStop(1, '#ff0077');
+
+    ctx.fillStyle = gradient;
+    // Top pipe
+    ctx.fillRect(pipe.x, 0, PIPE_WIDTH, pipe.topH);
+    // Bottom pipe
+    ctx.fillRect(pipe.x, pipe.topH + PIPE_GAP, PIPE_WIDTH, H - pipe.topH - PIPE_GAP);
+
+    // Pipe caps
+    ctx.fillStyle = '#ff3399';
+    ctx.fillRect(pipe.x - 4, pipe.topH - 14, PIPE_WIDTH + 8, 14);
+    ctx.fillRect(pipe.x - 4, pipe.topH + PIPE_GAP, PIPE_WIDTH + 8, 14);
+
+    // Label on bottom pipe
+    ctx.save();
+    ctx.font = '7px "Press Start 2P", monospace';
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    const labelX = pipe.x + PIPE_WIDTH / 2;
+    const labelY = pipe.topH + PIPE_GAP + 18;
+    // Word-wrap the label
+    ctx.fillText(pipe.label, labelX, labelY);
+    ctx.restore();
+  }
+
+  function drawBackground() {
+    // Dark sky
+    ctx.fillStyle = '#000011';
+    ctx.fillRect(0, 0, W, H);
+
+    // Scrolling stars
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    for (let i = 0; i < 30; i++) {
+      const sx = ((i * 137 + frame * 0.3) % W);
+      const sy = (i * 73) % H;
+      ctx.fillRect(sx, sy, 1, 1);
+    }
+
+    // Ground
+    ctx.fillStyle = '#001a00';
+    ctx.fillRect(0, H - 20, W, 20);
+    ctx.fillStyle = '#39ff14';
+    ctx.fillRect(0, H - 20, W, 2);
+  }
+
+  function drawHUD() {
+    ctx.font = '12px "Press Start 2P", monospace';
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'left';
+    ctx.fillText('DEALS: ' + score, 10, 24);
+  }
+
+  function drawOverlay(text, sub) {
+    ctx.fillStyle = 'rgba(0,0,0,0.72)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.font = '13px "Press Start 2P", monospace';
+    ctx.fillStyle = '#ff0077';
+    ctx.textAlign = 'center';
+    ctx.fillText(text, W / 2, H / 2 - 16);
+    ctx.font = '8px "Press Start 2P", monospace';
+    ctx.fillStyle = '#aaa';
+    ctx.fillText(sub, W / 2, H / 2 + 10);
+  }
+
+  function checkCollision(pipe) {
+    const bx = bird.x, by = bird.y, br = bird.size / 2 - 3;
+    const px = pipe.x, pw = PIPE_WIDTH;
+    if (bx + br < px || bx - br > px + pw) return false;
+    if (by - br < pipe.topH) return true;
+    if (by + br > pipe.topH + PIPE_GAP) return true;
+    return false;
+  }
+
+  function gameOver() {
+    running = false;
+    cancelAnimationFrame(animId);
+
+    const msgs = [
+      'Prospect ghosted you.',
+      'Sent to spam.',
+      'Budget frozen.',
+      'Went with competitor.',
+      '"Not a fit right now."',
+    ];
+    const msg = msgs[Math.floor(Math.random() * msgs.length)];
+    if (scoreEl) scoreEl.textContent = msg + ' (Deals: ' + score + ')';
+    if (startBtn) startBtn.textContent = '📁 Try Again';
+
+    drawBackground();
+    pipes.forEach(drawPipe);
+    drawBird();
+    drawOverlay('PIPELINE DEAD', 'Score: ' + score + ' deals');
+  }
+
+  function loop() {
+    frame++;
+
+    // Physics
+    bird.vy += GRAVITY;
+    bird.y += bird.vy;
+
+    // Floor / ceiling
+    if (bird.y - bird.size / 2 < 0 || bird.y + bird.size / 2 > H - 20) {
+      gameOver();
+      return;
+    }
+
+    // Spawn pipes
+    if (frame % PIPE_INTERVAL === 0) spawnPipe();
+
+    // Move pipes
+    for (let i = pipes.length - 1; i >= 0; i--) {
+      pipes[i].x -= PIPE_SPEED;
+
+      // Score
+      if (!pipes[i].scored && pipes[i].x + PIPE_WIDTH < bird.x) {
+        pipes[i].scored = true;
+        score++;
+        if (scoreEl) scoreEl.textContent = 'Deals closed: ' + score;
+      }
+
+      // Collision
+      if (checkCollision(pipes[i])) {
+        gameOver();
+        return;
+      }
+
+      // Remove off-screen
+      if (pipes[i].x + PIPE_WIDTH < 0) pipes.splice(i, 1);
+    }
+
+    // Draw
+    drawBackground();
+    pipes.forEach(drawPipe);
+    drawBird();
+    drawHUD();
+
+    animId = requestAnimationFrame(loop);
+  }
+
+  function startGame() {
+    reset();
+    running = true;
+    if (scoreEl) scoreEl.textContent = 'Deals closed: 0';
+    if (startBtn) startBtn.textContent = '📁 Playing...';
+    spawnPipe();
+    loop();
+  }
+
+  // Controls
+  document.addEventListener('keydown', (e) => {
+    if (e.code === 'Space') { e.preventDefault(); flap(); }
+  });
+  canvas.addEventListener('click', flap);
+  canvas.addEventListener('touchstart', (e) => { e.preventDefault(); flap(); }, { passive: false });
+
+  if (startBtn) startBtn.addEventListener('click', startGame);
+
+  // Draw initial screen
+  drawBackground();
+  drawOverlay('FLAPPY SDR', 'Press START');
+}
+
+
 // Init games when DOM ready
 document.addEventListener('DOMContentLoaded', () => {
   initSnakeGame('snake-canvas');
   initWhackGame('whack-game');
   initCookieClicker('cookie-game');
+  initFlappySDR('flappy-canvas');
 });
